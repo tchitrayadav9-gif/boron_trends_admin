@@ -1,0 +1,325 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  ADMIN
+}
+
+enum AdminStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum OrderStatus {
+  PENDING_WHATSAPP_CONFIRMATION
+  CONFIRMED
+  PROCESSING
+  PACKED
+  SHIPPED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  REJECTED
+  CANCELLED
+}
+
+enum WhatsappStatus {
+  NOT_OPENED
+  OPENED
+  CUSTOMER_CONTACTED
+  CONFIRMED
+}
+
+enum InventoryAction {
+  SET
+  ADD
+  REMOVE
+}
+
+enum ActiveStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+}
+
+model Admin {
+  id           String      @id @default(uuid())
+  email        String      @unique
+  passwordHash String
+  mobileNumber String
+  role         AdminRole   @default(ADMIN)
+  status       AdminStatus @default(ACTIVE)
+  lastLoginAt  DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  inventoryLogs InventoryLog[]
+  statusChanges OrderStatusHistory[]
+}
+
+model User {
+  id           String      @id @default(uuid())
+  name         String
+  email        String      @unique
+  mobileNumber String
+  status       ActiveStatus @default(ACTIVE)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  
+  addresses    Address[]
+  orders       Order[]
+}
+
+model Address {
+  id            String   @id @default(uuid())
+  userId        String?
+  user          User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  mobileNumber  String
+  streetAddress String
+  area          String?
+  landmark      String?
+  city          String
+  district      String
+  state         String
+  pinCode       String
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Category {
+  id           String        @id @default(uuid())
+  name         String
+  slug         String        @unique
+  description  String?
+  image        String?
+  status       ActiveStatus  @default(ACTIVE)
+  displayOrder Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  subcategories Subcategory[]
+  products      Product[]
+}
+
+model Subcategory {
+  id           String       @id @default(uuid())
+  categoryId   String
+  category     Category     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  name         String
+  slug         String       @unique
+  description  String?
+  status       ActiveStatus @default(ACTIVE)
+  displayOrder Int          @default(0)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  products     Product[]
+}
+
+model Product {
+  id                 String          @id @default(uuid())
+  name               String
+  slug               String          @unique
+  sku                String          @unique
+  shortDescription   String?
+  fullDescription    String?
+  brand              String          @default("Boron Trends")
+  categoryId         String
+  category           Category        @relation(fields: [categoryId], references: [id])
+  subcategoryId      String?
+  subcategory        Subcategory?    @relation(fields: [subcategoryId], references: [id])
+  originalPrice      Decimal         @db.Decimal(10, 2)
+  sellingPrice       Decimal         @db.Decimal(10, 2)
+  discountPercentage Float?
+  material           String?
+  fit                String?
+  pattern            String?
+  sleeveType         String?
+  neckType           String?
+  occasion           String?
+  careInstructions   String?
+  isFeatured         Boolean         @default(false)
+  isTrending         Boolean         @default(false)
+  isBestSeller       Boolean         @default(false)
+  isNewArrival       Boolean         @default(false)
+  status             ProductStatus   @default(DRAFT)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  images             ProductImage[]
+  variants           ProductVariant[]
+  inventoryLogs      InventoryLog[]
+  orderItems         OrderItem[]
+}
+
+model ProductImage {
+  id           String   @id @default(uuid())
+  productId    String
+  product      Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url          String
+  isPrimary    Boolean  @default(false)
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+}
+
+model ProductVariant {
+  id        String       @id @default(uuid())
+  productId String
+  product   Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sku       String       @unique
+  color     String
+  size      String
+  stock     Int          @default(0)
+  status    ActiveStatus @default(ACTIVE)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  inventoryLogs InventoryLog[]
+  orderItems    OrderItem[]
+}
+
+model InventoryLog {
+  id             String          @id @default(uuid())
+  productId      String
+  product        Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variantId      String
+  variant        ProductVariant  @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  previousStock  Int
+  quantityChange Int
+  newStock       Int
+  actionType     InventoryAction
+  reason         String
+  adminId        String?
+  admin          Admin?          @relation(fields: [adminId], references: [id])
+  createdAt      DateTime        @default(now())
+}
+
+model Order {
+  id              String         @id @default(uuid())
+  orderNumber     String         @unique
+  userId          String?
+  user            User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  customerName    String
+  customerEmail   String?
+  customerMobile  String
+  
+  customerStreetAddress String
+  customerArea          String?
+  customerLandmark      String?
+  customerCity          String
+  customerDistrict      String
+  customerState         String
+  customerPinCode       String
+
+  subtotal        Decimal        @db.Decimal(10, 2)
+  discount        Decimal        @default(0) @db.Decimal(10, 2)
+  deliveryCharge  Decimal        @default(0) @db.Decimal(10, 2)
+  finalTotal      Decimal        @db.Decimal(10, 2)
+  status          OrderStatus    @default(PENDING_WHATSAPP_CONFIRMATION)
+  whatsappStatus  WhatsappStatus @default(NOT_OPENED)
+  customerNote    String?
+  
+  cancelledBy     String?
+  cancellationReason String?
+  cancelledAt     DateTime?
+  rejectedAt      DateTime?
+  rejectionReason String?
+  
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  items           OrderItem[]
+  statusHistory   OrderStatusHistory[]
+}
+
+model OrderItem {
+  id        String         @id @default(uuid())
+  orderId   String
+  order     Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product        @relation(fields: [productId], references: [id])
+  variantId String
+  variant   ProductVariant @relation(fields: [variantId], references: [id])
+  productName String
+  productSku  String
+  variantSku  String
+  color       String
+  size        String
+  imageUrl    String?
+  quantity    Int
+  unitPrice   Decimal        @db.Decimal(10, 2)
+  lineTotal   Decimal        @db.Decimal(10, 2)
+  createdAt   DateTime       @default(now())
+}
+
+model OrderStatusHistory {
+  id               String      @id @default(uuid())
+  orderId          String
+  order            Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  previousStatus   OrderStatus?
+  newStatus        OrderStatus
+  changedByAdminId String?
+  admin            Admin?      @relation(fields: [changedByAdminId], references: [id])
+  reason           String?
+  createdAt        DateTime    @default(now())
+}
+
+model Review {
+  id            String   @id @default(uuid())
+  productId     String
+  customerName  String
+  customerEmail String
+  rating        Int
+  comment       String?
+  status        ActiveStatus @default(ACTIVE)
+  createdAt     DateTime @default(now())
+}
+
+model ContactMessage {
+  id        String   @id @default(uuid())
+  name      String
+  email     String
+  mobile    String?
+  subject   String?
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  type      String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model StoreSettings {
+  id             String   @id @default(uuid())
+  storeName      String   @default("Boron Trends Men’s Wear")
+  storeMobile    String   @default("+91 79891 63216")
+  whatsappNumber String   @default("+91 79891 63216")
+  storeAddress   String   @default("Old Shilpa Hotel Opposite, Near Baaji Skin Care, Beside Boron Trends Men’s Wear, Bhongir")
+  city           String   @default("Bhongir")
+  district       String   @default("Yadadri Bhuvanagiri")
+  state          String   @default("Telangana")
+  pinCode        String   @default("508116")
+  businessHours  String?
+  supportEmail   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}

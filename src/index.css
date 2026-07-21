@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+/* Custom Scrollbar Styles for Premium Admin Feel */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Custom Utilities for Sub-Heading elements */
+.text-2xs {
+  font-size: 0.65rem;
+}
+.text-3xs {
+  font-size: 0.55rem;
+}
+.text-4xs {
+  font-size: 0.45rem;
+}
+
+/* Flex layout full screen fixes */
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: #f8fafc;
+}
